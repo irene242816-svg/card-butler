@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日系精準刷卡管家 | 自動去重複版</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+        *, *::before, *::after { box-sizing: border-box; }
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #F7F5F0; color: #3A3A3A; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .container { background-color: #FFFFFF; padding: 35px 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(140, 130, 115, 0.1); width: 100%; max-width: 480px; border: 1px solid #EAE5DC; }
+        .header { text-align: center; margin-bottom: 25px; }
+        .header h1 { font-size: 22px; font-weight: 500; color: #5A645A; margin: 0 0 8px 0; letter-spacing: 1.5px; }
+        .header p { font-size: 13px; color: #8A8A8A; margin: 0; }
+        .input-label { font-size: 12px; font-weight: 500; color: #8A9A86; margin-bottom: 8px; display: block; }
+        form { margin-bottom: 25px; }
+        input[type="text"] { width: 100%; padding: 14px 16px; border: 1px solid #DCD6CD; border-radius: 12px; font-size: 15px; background-color: #FAF9F6; outline: none; transition: all 0.3s; margin-bottom: 15px; }
+        input[type="text"]:focus { border-color: #8A9A86; background-color: #FFFFFF; box-shadow: 0 0 0 3px rgba(138, 154, 134, 0.15); }
+        .btn-group { display: flex; gap: 12px; }
+        button { padding: 13px; border: none; border-radius: 12px; font-size: 15px; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+        .btn-search { flex: 2; background-color: #8A9A86; color: #FFFFFF; }
+        .btn-search:hover { background-color: #768672; }
+        .btn-update { flex: 1; background-color: #EAE5DC; color: #6A6A6A; font-size: 14px; }
+        .btn-update:hover { background-color: #DDD7CD; }
+        .result-container { display: none; flex-direction: column; gap: 15px; }
+        .rank-card { background: #FAF9F6; border: 1px solid #EAEAEA; border-radius: 14px; padding: 18px; position: relative; }
+        .rank-card.rank-1 { border: 2px solid #D3A26A; background: #FFFDF8; } 
+        .rank-badge { position: absolute; top: -12px; left: -12px; width: 30px; height: 30px; border-radius: 50%; color: white; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 15px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .rank-1 .rank-badge { background-color: #D3A26A; } 
+        .rank-2 .rank-badge { background-color: #AFAFAF; } 
+        .rank-3 .rank-badge { background-color: #B08D6A; } 
+        .rank-other .rank-badge { background-color: #E0E0E0; color: #888; }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; margin-left: 10px; }
+        .card-name { font-size: 18px; font-weight: bold; color: #3A3A3A; margin: 0; }
+        .card-reward { font-size: 20px; font-weight: bold; color: #C25B55; }
+        .card-details { font-size: 14px; color: #4A4A4A; line-height: 1.6; margin-left: 10px; }
+        .plan-tag { background: #FFFDF3; color: #D3A26A; padding: 2px 8px; border-radius: 6px; font-weight: bold; border: 1px solid #F7EAD5; display: inline-block; margin-bottom: 6px; }
+        .plan-tag.taishin { background: #FDEEEB; color: #E0543B; border-color: #F8D6D0; } 
+        .pay-highlight { color: #2B6DA8; font-weight: bold; background: #EAF2F8; padding: 2px 6px; border-radius: 4px; }
+        .note-text { color: #888; font-size: 12px; margin-top: 8px; background: #F0F0F0; padding: 6px 10px; border-radius: 6px; }
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background-color: #4A524A; color: #FFFFFF; padding: 12px 24px; border-radius: 30px; font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 1000; font-weight: 500; }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header">
+            <h1>お財布管理</h1>
+            <p id="statusText">全場景信用卡與支付方案分析</p>
+        </div>
+
+        <form id="searchForm" onsubmit="event.preventDefault(); calculateRank();">
+            <label class="input-label" for="purchaseInput">您準備要去哪裡消費？</label>
+            <input type="text" id="purchaseInput" placeholder="例如：誠品, Netflix, 全聯, 加油..." />
+            
+            <div class="btn-group">
+                <button type="submit" class="btn-search">分析最佳順序</button>
+                <button type="button" class="btn-update" onclick="updateData()">🔄 更新資料</button>
+            </div>
+        </form>
+
+        <div class="result-container" id="resultDisplay"></div>
+    </div>
+
+    <div class="toast" id="toastMessage"></div>
+
+    <script>
+        // 👇👇👇 請務必換成你的 Google 網頁應用程式網址 👇👇👇
+        const API_URL = "https://script.google.com/macros/s/AKfycbwxMCo-f1AA9AVfYcP4RcnLrdOpPYFL6bHLEfRAJSVIvq-dm5VrK2cv6VF8r28dV5YZwQ/exec";
+        
+        let cloudDatabase = [];
+
+        window.onload = async function() {
+            await fetchDatabase();
+        };
+
+        async function fetchDatabase() {
+            const toast = document.getElementById('toastMessage');
+            toast.innerText = "⏳ 正在同步 Google 試算表最新權益...";
+            toast.classList.add('show');
+
+            try {
+                const response = await fetch(API_URL);
+                cloudDatabase = await response.json();
+                toast.innerText = "✅ 雲端資料庫同步完成！";
+            } catch (error) {
+                toast.innerText = "❌ 連線失敗，請檢查 API 網址！";
+            }
+            setTimeout(() => { toast.classList.remove('show'); }, 3000);
+        }
+
+        async function updateData() {
+            document.getElementById('resultDisplay').style.display = "none";
+            document.getElementById('purchaseInput').value = "";
+            await fetchDatabase();
+        }
+
+        function calculateRank() {
+            try {
+                const inputElement = document.getElementById('purchaseInput');
+                if (!inputElement) return;
+                
+                const input = inputElement.value.trim().toLowerCase();
+                const display = document.getElementById('resultDisplay');
+                
+                if (!input) {
+                    alert("⚠️ 請先輸入消費地點！");
+                    return;
+                }
+                if (cloudDatabase.length === 0) {
+                    alert("⏳ 資料庫尚未載入完成，請稍等一秒或點擊更新資料！");
+                    return;
+                }
+
+                let results = [];
+                cloudDatabase.forEach(row => {
+                    let keywords = row.keywords.split(',').map(k => k.trim().toLowerCase());
+                    if (keywords.some(kw => input.includes(kw))) {
+                        results.push(row);
+                    }
+                });
+
+                if (results.length === 0) {
+                    cloudDatabase.forEach(row => {
+                        if (row.keywords.includes("一般消費")) {
+                            results.push(row);
+                        }
+                    });
+                    
+                    if(input.includes("店") || input.includes("買") || input.includes("費")) {
+                        results.forEach(row => { row.note = "💡 查無特定優惠，建議使用此卡作為保底無腦刷。"; });
+                    }
+                }
+
+                // 1. 先依照回饋率由大到小排序
+                results.sort((a, b) => (Number(b.rate) || 0) - (Number(a.rate) || 0));
+
+                // 2. 【全新加入的防重疊過濾器】
+                let uniqueResults = [];
+                let seenCards = new Set(); // 用來記錄已經排進榜單的卡片名字
+                
+                results.forEach(item => {
+                    // 如果這張卡片還沒出現在榜單裡，才把它加進去
+                    if (!seenCards.has(item.card)) {
+                        uniqueResults.push(item);
+                        seenCards.add(item.card);
+                    }
+                });
+
+                display.style.display = "flex";
+                display.innerHTML = "";
+
+                // 3. 用過濾過乾淨的 uniqueResults 來渲染畫面
+                uniqueResults.forEach((item, index) => {
+                    if (index > 4) return; // 最多顯示前 5 名
+
+                    let rankClass = index === 0 ? 'rank-1' : (index === 1 ? 'rank-2' : (index === 2 ? 'rank-3' : 'rank-other'));
+                    let rankNum = index + 1;
+                    
+                    let tagClass = "plan-tag";
+                    if(item.card.includes("台新") || item.card.includes("Richart")) tagClass += " taishin";
+
+                    let planHtml = item.plan !== "無" && item.plan !== "" 
+                        ? `<div class="${tagClass}">切換：${item.plan}</div><br>` : "";
+
+                    let displayRate = (typeof item.rate === 'number') ? item.rate.toFixed(1) : "0.0";
+
+                    display.innerHTML += `
+                        <div class="rank-card ${rankClass}">
+                            <div class="rank-badge">${rankNum}</div>
+                            <div class="card-header">
+                                <h2 class="card-name">${item.card}</h2>
+                                <div class="card-reward">${displayRate}%</div>
+                            </div>
+                            <div class="card-details">
+                                ${planHtml}
+                                💳 <strong>結帳請用：</strong> <span class="pay-highlight">${item.pay}</span>
+                                <div class="note-text">${item.note}</div>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (error) {
+                alert("抱歉，系統發生錯誤：" + error.message);
+            }
+        }
+    </script>
+</body>
+</html>
